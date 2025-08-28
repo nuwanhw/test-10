@@ -1,21 +1,9 @@
 __pycache__/
-*.py[cod]
-*.pyo
-*.pyd
-.Python
-env/
-venv/
-.venv/
-ENV/
-env.bak/
-venv.bak/
+*.pyc
 .env
-.DS_Store
-*.log
+.venv/
+venv/
+env/
 .pytest_cache/
-.mypy_cache/
-.coverage
-coverage.xml
-dist/
-build/
+.DS_Store
 

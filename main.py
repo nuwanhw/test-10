@@ -1,61 +1,24 @@
 import os
 from typing import Any, Dict, List
 
-from fastapi import Body, FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from starlette.middleware.base import BaseHTTPMiddleware  # noqa: F401  (import required by spec)
-
-from bson import ObjectId
+from starlette.middleware.base import BaseHTTPMiddleware  # noqa: F401 (required by spec)
 from pymongo import MongoClient
+from bson import ObjectId
 
 
-# Configuration (hardcoded per spec)
 MONGODB_URI = "mongodb+srv://nuwanwp:zXi15ByhNUNFEOOD@cluster0.gjas8wj.mongodb.net/?retryWrites=true&w=majority&appName=Cluster0"
 MONGODB_DB = "fastapi_mongo_api"
 
 
-def get_database_client() -> MongoClient:
-    client = MongoClient(MONGODB_URI)
-    return client
-
-
-client = get_database_client()
+client = MongoClient(MONGODB_URI)
 db = client[MONGODB_DB]
-
-
-def serialize_doc(doc: Dict[str, Any]) -> Dict[str, Any]:
-    if doc is None:
-        return doc
-    if "_id" in doc and isinstance(doc["_id"], ObjectId):
-        doc["_id"] = str(doc["_id"])
-    return doc
-
-
-def serialize_docs(docs: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    return [serialize_doc(d) for d in docs]
-
-
-def coerce_query_value(key: str, value: str) -> Any:
-    # Best-effort coercion for common types
-    if key in {"_id", "id"}:
-        try:
-            return ObjectId(value)
-        except Exception:
-            return value
-    if value.lower() in {"true", "false"}:
-        return value.lower() == "true"
-    try:
-        if "." in value:
-            return float(value)
-        return int(value)
-    except Exception:
-        return value
 
 
 app = FastAPI(title="FastAPIMongoAPI")
 
 
-# CORS middleware (per spec)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -65,9 +28,8 @@ app.add_middleware(
 )
 
 
-# Custom middleware to always include CORS headers (per spec)
 @app.middleware("http")
-async def add_cors_headers(request: Request, call_next):
+async def add_cors_headers(request, call_next):
     response = await call_next(request)
     response.headers["Access-Control-Allow-Origin"] = "*"
     response.headers["Access-Control-Allow-Methods"] = "*"
@@ -75,71 +37,85 @@ async def add_cors_headers(request: Request, call_next):
     return response
 
 
+def serialize_doc(doc: Dict[str, Any]) -> Dict[str, Any]:
+    if "_id" in doc and isinstance(doc["_id"], ObjectId):
+        doc["_id"] = str(doc["_id"])
+    return doc
+
+
+def parse_object_id(item_id: str) -> ObjectId:
+    try:
+        return ObjectId(item_id)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid ObjectId")
+
+
 @app.get("/{entity}")
-def get_all(entity: str):
+async def get_all(entity: str) -> List[Dict[str, Any]]:
     collection = db[entity]
-    items = list(collection.find())
-    return serialize_docs(items)
+    docs = list(collection.find())
+    return [serialize_doc(doc) for doc in docs]
 
 
 @app.get("/{entity}/{item_id}")
-def get_by_id(entity: str, item_id: str):
+async def get_by_id(entity: str, item_id: str) -> Dict[str, Any]:
     collection = db[entity]
-    try:
-        oid = ObjectId(item_id)
-    except Exception:
-        raise HTTPException(status_code=400, detail="Invalid ObjectId")
-    item = collection.find_one({"_id": oid})
-    if not item:
+    oid = parse_object_id(item_id)
+    doc = collection.find_one({"_id": oid})
+    if not doc:
         raise HTTPException(status_code=404, detail="Item not found")
-    return serialize_doc(item)
+    return serialize_doc(doc)
 
 
 @app.post("/{entity}")
-def save_new(entity: str, body: Dict[str, Any] = Body(...)):
+async def save_new(entity: str, request: Request) -> Dict[str, Any]:
+    body = await request.json()
+    if not isinstance(body, dict):
+        raise HTTPException(status_code=400, detail="Body must be a JSON object")
     collection = db[entity]
-    # Save exactly as received
     result = collection.insert_one(body)
-    saved = collection.find_one({"_id": result.inserted_id})
-    return serialize_doc(saved)
+    body["_id"] = str(result.inserted_id)
+    return body
 
 
 @app.put("/{entity}/{item_id}")
-def update_by_id(entity: str, item_id: str, body: Dict[str, Any] = Body(...)):
+async def update_item(entity: str, item_id: str, request: Request) -> Dict[str, Any]:
+    body = await request.json()
+    if not isinstance(body, dict):
+        raise HTTPException(status_code=400, detail="Body must be a JSON object")
     collection = db[entity]
-    try:
-        oid = ObjectId(item_id)
-    except Exception:
-        raise HTTPException(status_code=400, detail="Invalid ObjectId")
-    # Update with provided fields only
-    result = collection.update_one({"_id": oid}, {"$set": body})
-    if result.matched_count == 0:
+    oid = parse_object_id(item_id)
+    update_result = collection.update_one({"_id": oid}, {"$set": body})
+    if update_result.matched_count == 0:
         raise HTTPException(status_code=404, detail="Item not found")
-    updated = collection.find_one({"_id": oid})
-    return serialize_doc(updated)
+    doc = collection.find_one({"_id": oid})
+    return serialize_doc(doc)
 
 
 @app.get("/{entity}/filter")
-def get_filtered(entity: str, request: Request):
+async def get_filtered(entity: str, request: Request) -> List[Dict[str, Any]]:
     collection = db[entity]
-    # Convert query params to dict and coerce common types
-    query: Dict[str, Any] = {}
-    for key, value in request.query_params.multi_items():
-        # If repeated keys, prefer last occurrence (simple strategy)
-        query[key] = coerce_query_value(key, value)
-    items = list(collection.find(query))
-    return serialize_docs(items)
+    # Convert query params to dict; simple equality filters only
+    filters: Dict[str, Any] = dict(request.query_params)
+    # Remove reserved FastAPI path params if present
+    filters.pop("entity", None)
+    # Convert any potential _id filter to ObjectId when valid
+    if "_id" in filters:
+        try:
+            filters["_id"] = ObjectId(filters["_id"])
+        except Exception:
+            # If invalid _id, no results should match
+            return []
+    docs = list(collection.find(filters))
+    return [serialize_doc(doc) for doc in docs]
 
 
 @app.delete("/{entity}/{item_id}")
-def delete_by_id(entity: str, item_id: str):
+async def delete_by_id(entity: str, item_id: str) -> Dict[str, Any]:
     collection = db[entity]
-    try:
-        oid = ObjectId(item_id)
-    except Exception:
-        raise HTTPException(status_code=400, detail="Invalid ObjectId")
-    result = collection.delete_one({"_id": oid})
-    if result.deleted_count == 0:
+    oid = parse_object_id(item_id)
+    delete_result = collection.delete_one({"_id": oid})
+    if delete_result.deleted_count == 0:
         raise HTTPException(status_code=404, detail="Item not found")
     return {"deleted": True, "_id": item_id}
 
