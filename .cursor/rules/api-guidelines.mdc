@@ -11,7 +11,7 @@ INPUTS:
   - DATABASE: MongoDB Atlas
   - USE_MODELS: false
   - ENTITY_DYNAMIC: true
-  - GIT_REPO: https://github.com/nuwanhw/test-7.git
+  - GIT_REPO: https://github.com/nuwanhw/test-6.git
   - DESCRIPTION: >
       API will have 5 endpoints: 
         1. GET_ALL: Fetch all documents from the specified entity/collection.
@@ -19,15 +19,13 @@ INPUTS:
         3. SAVE_NEW: Save a new JSON object exactly as received in the request body.
         4. UPDATE: Update an existing document by its ObjectId with JSON fields provided in the request.
         5. GET_FILTERED: Fetch documents filtered by provided key-value pairs via query parameters.
-        6. DELETE : Delete an existing document by its key
   - ENDPOINTS:
       - GET_ALL: /{entity}
       - GET_BY_ID: /{entity}/{item_id}
       - SAVE_NEW: /{entity}
       - UPDATE: /{entity}/{item_id}
       - GET_FILTERED: /{entity}/filter
-      - DELETE: /{entity}/{item_id}
-  - SERIALIZATION: Convert MongoDB ObjectId to string in responses.
+  - SERIALIZATION: Convert MongoDB ObjectId to string in responses using helper function.
   - REQUEST_BODY: Accept any JSON object without enforcing a schema for save/update. For GET_FILTERED, use query parameters.
   - RESPONSE: Return the saved, updated, or filtered documents including ObjectId as string.
 
@@ -59,13 +57,34 @@ OUTPUT:
               allow_headers=["*"],
           )
           ```
-        - Convert ObjectId to string when returning responses.
+        - Add custom middleware to always include CORS headers on all responses:
+          ```python
+          from starlette.middleware.base import BaseHTTPMiddleware
+
+          @app.middleware("http")
+          async def add_cors_headers(request, call_next):
+              response = await call_next(request)
+              response.headers["Access-Control-Allow-Origin"] = "*"
+              response.headers["Access-Control-Allow-Methods"] = "*"
+              response.headers["Access-Control-Allow-Headers"] = "*"
+              return response
+          ```
+        - Ensure MongoDB ObjectId is always converted to string before sending response:
+          ```python
+          from bson import ObjectId
+
+          def serialize_doc(doc):
+              if "_id" in doc and isinstance(doc["_id"], ObjectId):
+                  doc["_id"] = str(doc["_id"])
+              return doc
+          ```
         - **New endpoint**: `GET /{entity}/filter`
           - Accept **query parameters** for filtering:
             ```
             /collection/filter?key1=value1&key2=value2
             ```
-          - Filter documents in the collection where the field equals the value from query parameters. Return matching documents.
+          - Convert query parameters into a dictionary and use them in MongoDB `find`.
+          - Return matching documents with `_id` converted to string.
         - Include startup logic for Render:
           ```python
           import os, uvicorn
@@ -74,15 +93,17 @@ OUTPUT:
               uvicorn.run("main:app", host="0.0.0.0", port=port)
           ```
     - requirements.txt: fastapi, uvicorn, pymongo, dnspython
-    - README.md: Instructions to run locally, push to GitHub repo `test-3`, and deploy on Render
+    - README.md: Instructions to run locally, push to GitHub repo `test-6`, and deploy on Render
     - .gitignore: Exclude __pycache__, .env, virtual environments
 
 POST_GENERATION:
   - steps:
+      - description: Configure Git Credential Manager
+        run: git config --global credential.helper manager-core
       - description: Initialize git repo if it doesn't exist
         run: git init
       - description: Set GitHub remote
-        run: git remote set-url origin https://github.com/nuwanhw/test-7.git
+        run: git remote set-url origin https://github.com/nuwanhw/test-6.git
       - description: Stage all generated files
         run: git add .
       - description: Commit changes if any

@@ -1,5 +1,6 @@
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.middleware.base import BaseHTTPMiddleware
 from pymongo import MongoClient
 from bson import ObjectId
 from typing import Any, Dict, List
@@ -12,11 +13,10 @@ MONGODB_URI = "mongodb+srv://nuwanwp:zXi15ByhNUNFEOOD@cluster0.gjas8wj.mongodb.n
 MONGODB_DB = "fastapi_mongo_api"
 
 
-# Initialize FastAPI app
 app = FastAPI(title="FastAPIMongoAPI")
 
 
-# CORS - allow all
+# CORS middleware
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -26,22 +26,31 @@ app.add_middleware(
 )
 
 
-# Mongo client and db
+@app.middleware("http")
+async def add_cors_headers(request, call_next):
+    response = await call_next(request)
+    response.headers["Access-Control-Allow-Origin"] = "*"
+    response.headers["Access-Control-Allow-Methods"] = "*"
+    response.headers["Access-Control-Allow-Headers"] = "*"
+    return response
+
+
+# Mongo client and database
 mongo_client: MongoClient = MongoClient(MONGODB_URI)
 db = mongo_client[MONGODB_DB]
 
 
-def convert_object_id_in_document(document: Dict[str, Any]) -> Dict[str, Any]:
-    if not document:
-        return document
-    result = dict(document)
-    if "_id" in result and isinstance(result["_id"], ObjectId):
+def serialize_doc(doc: Dict[str, Any]) -> Dict[str, Any]:
+    if doc is None:
+        return doc
+    result = dict(doc)
+    if "_id" in result and isinstance(result.get("_id"), ObjectId):
         result["_id"] = str(result["_id"])
     return result
 
 
-def convert_object_id_in_documents(documents: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    return [convert_object_id_in_document(doc) for doc in documents]
+def serialize_docs(documents: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    return [serialize_doc(doc) for doc in documents]
 
 
 def get_collection(entity: str):
@@ -52,7 +61,7 @@ def get_collection(entity: str):
 def get_all(entity: str):
     collection = get_collection(entity)
     items = list(collection.find())
-    return convert_object_id_in_documents(items)
+    return serialize_docs(items)
 
 
 @app.get("/{entity}/{item_id}")
@@ -65,7 +74,7 @@ def get_by_id(entity: str, item_id: str):
     item = collection.find_one({"_id": object_id})
     if not item:
         raise HTTPException(status_code=404, detail="Item not found")
-    return convert_object_id_in_document(item)
+    return serialize_doc(item)
 
 
 @app.post("/{entity}")
@@ -79,7 +88,7 @@ async def save_new(entity: str, request: Request):
         raise HTTPException(status_code=400, detail="Request body must be a JSON object")
     result = collection.insert_one(payload)
     saved = collection.find_one({"_id": result.inserted_id})
-    return convert_object_id_in_document(saved)
+    return serialize_doc(saved)
 
 
 @app.put("/{entity}/{item_id}")
@@ -99,20 +108,7 @@ async def update_item(entity: str, item_id: str, request: Request):
     if result.matched_count == 0:
         raise HTTPException(status_code=404, detail="Item not found")
     updated = collection.find_one({"_id": object_id})
-    return convert_object_id_in_document(updated)
-
-
-@app.delete("/{entity}/{item_id}")
-def delete_item(entity: str, item_id: str):
-    collection = get_collection(entity)
-    try:
-        object_id = ObjectId(item_id)
-    except Exception:
-        raise HTTPException(status_code=400, detail="Invalid ObjectId")
-    result = collection.delete_one({"_id": object_id})
-    if result.deleted_count == 0:
-        raise HTTPException(status_code=404, detail="Item not found")
-    return {"deleted": True, "_id": item_id}
+    return serialize_doc(updated)
 
 
 @app.get("/{entity}/filter")
@@ -129,7 +125,7 @@ def get_filtered(entity: str, request: Request):
         else:
             mongo_filter[key] = value
     items = list(collection.find(mongo_filter))
-    return convert_object_id_in_documents(items)
+    return serialize_docs(items)
 
 
 if __name__ == "__main__":
