@@ -11,7 +11,7 @@ INPUTS:
   - DATABASE: MongoDB Atlas
   - USE_MODELS: false
   - ENTITY_DYNAMIC: true
-  - GIT_REPO: https://github.com/nuwanhw/test-6.git
+  - GIT_REPO: https://github.com/nuwanhw/test-7.git
   - DESCRIPTION: >
       API will have 5 endpoints: 
         1. GET_ALL: Fetch all documents from the specified entity/collection.
@@ -19,12 +19,14 @@ INPUTS:
         3. SAVE_NEW: Save a new JSON object exactly as received in the request body.
         4. UPDATE: Update an existing document by its ObjectId with JSON fields provided in the request.
         5. GET_FILTERED: Fetch documents filtered by provided key-value pairs via query parameters.
+        6. DELETE : Delete an existing document by its key
   - ENDPOINTS:
       - GET_ALL: /{entity}
       - GET_BY_ID: /{entity}/{item_id}
       - SAVE_NEW: /{entity}
       - UPDATE: /{entity}/{item_id}
       - GET_FILTERED: /{entity}/filter
+      - DELETE: /{entity}/{item_id}
   - SERIALIZATION: Convert MongoDB ObjectId to string in responses.
   - REQUEST_BODY: Accept any JSON object without enforcing a schema for save/update. For GET_FILTERED, use query parameters.
   - RESPONSE: Return the saved, updated, or filtered documents including ObjectId as string.
@@ -77,12 +79,10 @@ OUTPUT:
 
 POST_GENERATION:
   - steps:
-      - description: Configure Git Credential Manager
-        run: git config --global credential.helper manager-core
       - description: Initialize git repo if it doesn't exist
         run: git init
       - description: Set GitHub remote
-        run: git remote set-url origin https://github.com/nuwanhw/test-6.git
+        run: git remote set-url origin https://github.com/nuwanhw/test-7.git
       - description: Stage all generated files
         run: git add .
       - description: Commit changes if any

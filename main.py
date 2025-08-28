@@ -16,7 +16,7 @@ MONGODB_DB = "fastapi_mongo_api"
 app = FastAPI(title="FastAPIMongoAPI")
 
 
-# CORS - allow all (as requested)
+# CORS - allow all
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -32,13 +32,12 @@ db = mongo_client[MONGODB_DB]
 
 
 def convert_object_id_in_document(document: Dict[str, Any]) -> Dict[str, Any]:
-    """Convert ObjectId to string for a single MongoDB document."""
     if not document:
         return document
-    doc_copy = dict(document)
-    if "_id" in doc_copy and isinstance(doc_copy["_id"], ObjectId):
-        doc_copy["_id"] = str(doc_copy["_id"])
-    return doc_copy
+    result = dict(document)
+    if "_id" in result and isinstance(result["_id"], ObjectId):
+        result["_id"] = str(result["_id"])
+    return result
 
 
 def convert_object_id_in_documents(documents: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -103,19 +102,29 @@ async def update_item(entity: str, item_id: str, request: Request):
     return convert_object_id_in_document(updated)
 
 
+@app.delete("/{entity}/{item_id}")
+def delete_item(entity: str, item_id: str):
+    collection = get_collection(entity)
+    try:
+        object_id = ObjectId(item_id)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid ObjectId")
+    result = collection.delete_one({"_id": object_id})
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Item not found")
+    return {"deleted": True, "_id": item_id}
+
+
 @app.get("/{entity}/filter")
 def get_filtered(entity: str, request: Request):
     collection = get_collection(entity)
-    # Extract query params; FastAPI provides via request.query_params (starlette datastructure)
     query_params = dict(request.query_params.multi_items())
-    # Build simple equality filter from query parameters
     mongo_filter: Dict[str, Any] = {}
     for key, value in query_params.items():
         if key == "_id":
             try:
                 mongo_filter["_id"] = ObjectId(value)
             except Exception:
-                # If _id is not a valid ObjectId, no documents will match
                 return []
         else:
             mongo_filter[key] = value
