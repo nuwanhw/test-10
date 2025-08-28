@@ -1,36 +1,42 @@
-## FastAPIMongoAPI
+# FastAPIMongoAPI
 
-FastAPI REST API with MongoDB Atlas integration. Collections/entities are dynamic and chosen via the URL path. Documents are stored as-is (no Pydantic models). ObjectIds are serialized to strings in responses.
+Dynamic FastAPI + MongoDB REST API. Collections are selected via `/{entity}` and JSON is saved as-is.
 
-### Endpoints
-- `GET /{entity}`: Fetch all documents
-- `GET /{entity}/{item_id}`: Fetch by MongoDB ObjectId
-- `POST /{entity}`: Save a new JSON object (stored as-is)
-- `PUT /{entity}/{item_id}`: Update fields of an existing document
-- `GET /{entity}/filter?key=value&...`: Filter by query params (equality match)
+## Features
+- Dynamic entity routing
+- Endpoints: GET all, GET by id, POST save, PUT update, GET filter, DELETE by id
+- `_id` serialized to string
+- CORS enabled
 
-### Run locally
+## Local Run
 ```bash
 python -m venv .venv
-. .venv/Scripts/activate  # Windows PowerShell
+. .venv/Scripts/activate  # Windows PowerShell: .venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-python main.py
-# visit http://localhost:8000/docs
+uvicorn main:app --reload
 ```
 
-### Push to GitHub (`test-6`)
+## Endpoints
+- GET `/{entity}`
+- GET `/{entity}/{item_id}`
+- POST `/{entity}`
+- PUT `/{entity}/{item_id}`
+- GET `/{entity}/filter?key=value`
+- DELETE `/{entity}/{item_id}`
+
+## Deploy on Render
+- Build: `pip install -r requirements.txt`
+- Start: `python main.py`
+
+## Push to GitHub
 ```bash
+git config --global credential.helper manager-core
+
 git init
-git remote set-url origin https://github.com/nuwanhw/test-6.git
+git remote set-url origin https://github.com/nuwanhw/test-8.git
+
 git add .
-git commit -m "Initial commit from Cursor AI"
-git branch -M main
-git push -u origin main
+git commit -m "Initial commit from Cursor AI" || echo "Nothing to commit, skipping"
+
+git branch -M main && git push -u origin main
 ```
-
-### Deploy on Render
-- New Web Service from your GitHub repo (`nuwanhw/test-6`)
-- Build Command: `pip install -r requirements.txt`
-- Start Command: `python main.py`
-
-

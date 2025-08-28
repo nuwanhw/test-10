@@ -10,9 +10,12 @@ ENV/
 env.bak/
 venv.bak/
 .env
-.pytest_cache/
-.mypy_cache/
 .DS_Store
 *.log
-
+.pytest_cache/
+.mypy_cache/
+.coverage
+coverage.xml
+dist/
+build/
 
